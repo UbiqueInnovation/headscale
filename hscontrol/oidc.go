@@ -848,12 +848,7 @@ func (a *AuthProviderOIDC) beginRegistrationConfirmation(
 		return
 	}
 
-	csrf, err := util.GenerateRandomStringURLSafe(32)
-	if err != nil {
-		httpUserError(writer, fmt.Errorf("generating csrf token: %w", err))
-
-		return
-	}
+	csrf := rands.HexString(32)
 
 	authReq.SetPendingConfirmation(&types.PendingRegistrationConfirmation{
 		UserID:     user.ID,
