@@ -318,17 +318,11 @@ func authPathURL(serverURL, kind string, authID types.AuthID) string {
 }
 
 func (a *AuthProviderWeb) RegisterURL(authID types.AuthID) string {
-	return fmt.Sprintf(
-		"%s/register/%s",
-		strings.TrimSuffix(a.serverURL, "/"),
-		authID.String())
+	return authPathURL(a.serverURL, "register", authID)
 }
 
 func (a *AuthProviderWeb) AuthURL(authID types.AuthID) string {
-	return fmt.Sprintf(
-		"%s/auth/%s",
-		strings.TrimSuffix(a.serverURL, "/"),
-		authID.String())
+	return authPathURL(a.serverURL, "auth", authID)
 }
 
 func (a *AuthProviderWeb) AuthHandler(
