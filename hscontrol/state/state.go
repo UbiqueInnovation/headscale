@@ -776,7 +776,10 @@ func (s *State) Connect(id types.NodeID) ([]change.Change, uint64) {
 		return nil, 0
 	}
 
-	c := []change.Change{change.NodeOnlineFor(node)}
+	// A node coming online sends a lightweight online peer patch. Subnet
+	// routers, relay targets, and via targets get their full peer recompute
+	// from the gated PolicyChange below, so no full update is needed here.
+	c := []change.Change{change.NodeOnline(node.ID())}
 	if !node.Online() {
 		c[0] = change.NodeAdded(node.ID())
 	}

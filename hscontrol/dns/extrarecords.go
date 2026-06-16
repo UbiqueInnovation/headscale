@@ -28,7 +28,7 @@ type ExtraRecordsMan struct {
 
 	updateCh chan []tailcfg.DNSRecord
 	closeCh  chan struct{}
-	hashes   map[string][32]byte
+	hash     [32]byte
 }
 
 // NewExtraRecordsManager creates a new [ExtraRecordsMan] and starts watching the file at the given path.
@@ -60,12 +60,10 @@ func NewExtraRecordsManager(path string) (*ExtraRecordsMan, error) {
 	}
 
 	er := &ExtraRecordsMan{
-		watcher: watcher,
-		path:    path,
-		records: set.SetOf(records),
-		hashes: map[string][32]byte{
-			path: hash,
-		},
+		watcher:  watcher,
+		path:     path,
+		records:  set.SetOf(records),
+		hash:     hash,
 		closeCh:  make(chan struct{}),
 		updateCh: make(chan []tailcfg.DNSRecord),
 	}
@@ -199,18 +197,16 @@ func (e *ExtraRecordsMan) updateRecords() {
 	e.mu.Lock()
 
 	// If there has not been any change, ignore the update.
-	if oldHash, ok := e.hashes[e.path]; ok {
-		if newHash == oldHash {
-			e.mu.Unlock()
+	if newHash == e.hash {
+		e.mu.Unlock()
 
-			return
-		}
+		return
 	}
 
 	oldCount := e.records.Len()
 
 	e.records = set.SetOf(records)
-	e.hashes[e.path] = newHash
+	e.hash = newHash
 	toSend := e.records.Slice()
 
 	log.Trace().Caller().Interface("records", e.records).Msgf("extra records updated from path, count old: %d, new: %d", oldCount, e.records.Len())
@@ -229,22 +225,24 @@ func (e *ExtraRecordsMan) updateRecords() {
 // readExtraRecordsFromPath reads a JSON file of [tailcfg.DNSRecord]
 // and returns the records and the hash of the file.
 func readExtraRecordsFromPath(path string) ([]tailcfg.DNSRecord, [32]byte, error) {
+	var zero [32]byte
+
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return nil, [32]byte{}, fmt.Errorf("reading path: %s, err: %w", path, err)
+		return nil, zero, fmt.Errorf("reading path: %s, err: %w", path, err)
 	}
 
 	// If the read was triggered too fast, and the file is not complete, ignore the update
 	// if the file is empty. A consecutive update will be triggered when the file is complete.
 	if len(b) == 0 {
-		return nil, [32]byte{}, nil
+		return nil, zero, nil
 	}
 
 	var records []tailcfg.DNSRecord
 
 	err = json.Unmarshal(b, &records)
 	if err != nil {
-		return nil, [32]byte{}, fmt.Errorf("unmarshalling records, content: %q: %w", string(b), err)
+		return nil, zero, fmt.Errorf("unmarshalling records, content: %q: %w", string(b), err)
 	}
 
 	hash := sha256.Sum256(b)
