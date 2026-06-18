@@ -46,7 +46,7 @@ jobs:
       - name: Run goreleaser
         run: |
           test "$(git describe --tags --exact-match)" = "$RELEASE_TAG"
-          nix develop --command -- goreleaser release --clean
+          nix develop --fallback --command -- goreleaser release --clean
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
