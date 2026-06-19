@@ -223,7 +223,7 @@ var renameUserCmd = &cobra.Command{
 		newName, _ := cmd.Flags().GetString("new-name")
 
 		renameReq := &v1.RenameUserRequest{
-			OldId:   users.GetUsers()[0].GetId(),
+			OldId:   id,
 			NewName: newName,
 		}
 
