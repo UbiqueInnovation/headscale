@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/juanfont/headscale/gen/go/headscale/v1"
+	clientv1 "github.com/juanfont/headscale/gen/client/v1"
 	"github.com/juanfont/headscale/hscontrol/types"
 	"github.com/juanfont/headscale/integration/hsic"
 	"github.com/juanfont/headscale/integration/integrationutil"
@@ -169,12 +169,12 @@ func testEphemeralWithOptions(t *testing.T, opts ...hsic.Option) {
 			t.Fatalf("failed to create tailscale nodes in user %s: %s", userName, err)
 		}
 
-		key, err := scenario.CreatePreAuthKey(user.GetId(), true, true)
+		key, err := scenario.CreatePreAuthKey(mustParseID(user.Id), true, true)
 		if err != nil {
 			t.Fatalf("failed to create pre-auth key for user %s: %s", userName, err)
 		}
 
-		err = scenario.RunTailscaleUp(userName, headscale.GetEndpoint(), key.GetKey())
+		err = scenario.RunTailscaleUp(userName, headscale.GetEndpoint(), key.Key)
 		if err != nil {
 			t.Fatalf("failed to run tailscale up for user %s: %s", userName, err)
 		}
@@ -247,12 +247,12 @@ func TestEphemeral2006DeletedTooQuickly(t *testing.T) {
 			t.Fatalf("failed to create tailscale nodes in user %s: %s", userName, err)
 		}
 
-		key, err := scenario.CreatePreAuthKey(user.GetId(), true, true)
+		key, err := scenario.CreatePreAuthKey(mustParseID(user.Id), true, true)
 		if err != nil {
 			t.Fatalf("failed to create pre-auth key for user %s: %s", userName, err)
 		}
 
-		err = scenario.RunTailscaleUp(userName, headscale.GetEndpoint(), key.GetKey())
+		err = scenario.RunTailscaleUp(userName, headscale.GetEndpoint(), key.Key)
 		if err != nil {
 			t.Fatalf("failed to run tailscale up for user %s: %s", userName, err)
 		}
@@ -452,7 +452,7 @@ func TestTaildrop(t *testing.T) {
 	network := networks[0]
 
 	// Create untagged nodes for user1 using all test versions
-	user1Key, err := scenario.CreatePreAuthKey(userMap["user1"].GetId(), true, false)
+	user1Key, err := scenario.CreatePreAuthKey(mustParseID(userMap["user1"].Id), true, false)
 	require.NoError(t, err)
 
 	var user1Clients []TailscaleClient
@@ -464,7 +464,7 @@ func TestTaildrop(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		err = client.Login(headscale.GetEndpoint(), user1Key.GetKey())
+		err = client.Login(headscale.GetEndpoint(), user1Key.Key)
 		require.NoError(t, err)
 
 		err = client.WaitForRunning(integrationutil.PeerSyncTimeout())
@@ -475,7 +475,7 @@ func TestTaildrop(t *testing.T) {
 	}
 
 	// Create untagged nodes for user2 using all test versions
-	user2Key, err := scenario.CreatePreAuthKey(userMap["user2"].GetId(), true, false)
+	user2Key, err := scenario.CreatePreAuthKey(mustParseID(userMap["user2"].Id), true, false)
 	require.NoError(t, err)
 
 	var user2Clients []TailscaleClient
@@ -487,7 +487,7 @@ func TestTaildrop(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		err = client.Login(headscale.GetEndpoint(), user2Key.GetKey())
+		err = client.Login(headscale.GetEndpoint(), user2Key.Key)
 		require.NoError(t, err)
 
 		err = client.WaitForRunning(integrationutil.PeerSyncTimeout())
@@ -499,7 +499,7 @@ func TestTaildrop(t *testing.T) {
 
 	// Create a tagged device (tags-as-identity: tags come from PreAuthKey)
 	// Use "head" version to test latest behavior
-	taggedKey, err := scenario.CreatePreAuthKeyWithTags(userMap["user1"].GetId(), true, false, []string{"tag:server"})
+	taggedKey, err := scenario.CreatePreAuthKeyWithTags(mustParseID(userMap["user1"].Id), true, false, []string{"tag:server"})
 	require.NoError(t, err)
 
 	taggedClient, err := scenario.CreateTailscaleNode(
@@ -508,7 +508,7 @@ func TestTaildrop(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = taggedClient.Login(headscale.GetEndpoint(), taggedKey.GetKey())
+	err = taggedClient.Login(headscale.GetEndpoint(), taggedKey.Key)
 	require.NoError(t, err)
 
 	err = taggedClient.WaitForRunning(integrationutil.PeerSyncTimeout())
@@ -817,8 +817,8 @@ func TestUpdateHostnameFromClient(t *testing.T) {
 	// Pre-rewrite these were rejected by ApplyHostnameFromHostInfo with
 	// "invalid characters" and the node was stuck on an invalid-<rand>
 	// GivenName with the HostName update dropped. The assertions below
-	// verify both raw preservation ([v1.Node.Name]) and SaaS-matching sanitisation
-	// ([v1.Node.GivenName]) for each awkward input.
+	// verify both raw preservation ([clientv1.Node.Name]) and SaaS-matching sanitisation
+	// ([clientv1.Node.GivenName]) for each awkward input.
 	hostnames := map[string]string{
 		"1": "Joe's Mac mini",
 		"2": "Test@Host",
@@ -864,7 +864,7 @@ func TestUpdateHostnameFromClient(t *testing.T) {
 
 	// Wait for nodestore batch processing to complete
 	// [state.NodeStore] batching timeout is 500ms, so we wait up to 1 second
-	var nodes []*v1.Node
+	var nodes []*clientv1.Node
 	assert.EventuallyWithT(t, func(ct *assert.CollectT) {
 		err := executeAndUnmarshal(
 			headscale,
@@ -881,18 +881,18 @@ func TestUpdateHostnameFromClient(t *testing.T) {
 		assert.Len(ct, nodes, 3, "Should have 3 nodes after hostname updates")
 
 		for _, node := range nodes {
-			hostname := hostnames[strconv.FormatUint(node.GetId(), 10)]
-			assert.Equal(ct, hostname, node.GetName(), "Node name should match hostname")
+			hostname := hostnames[node.Id]
+			assert.Equal(ct, hostname, node.Name, "Node name should match hostname")
 
 			// GivenName is sanitised via [dnsname.SanitizeHostname] (SaaS algorithm).
-			assert.Equal(ct, dnsname.SanitizeHostname(hostname), node.GetGivenName(),
+			assert.Equal(ct, dnsname.SanitizeHostname(hostname), node.GivenName,
 				"Given name should match SaaS hostname-sanitisation rules")
 		}
 	}, integrationutil.ScaledTimeout(20*time.Second), 1*time.Second)
 
 	// Rename givenName in nodes
 	for _, node := range nodes {
-		givenName := fmt.Sprintf("%d-givenname", node.GetId())
+		givenName := fmt.Sprintf("%s-givenname", node.Id)
 		_, err = headscale.Execute(
 			[]string{
 				"headscale",
@@ -900,7 +900,7 @@ func TestUpdateHostnameFromClient(t *testing.T) {
 				"rename",
 				givenName,
 				"--identifier",
-				strconv.FormatUint(node.GetId(), 10),
+				node.Id,
 			})
 		require.NoError(t, err)
 	}
@@ -910,8 +910,8 @@ func TestUpdateHostnameFromClient(t *testing.T) {
 		// Build a map of expected DNSNames by node ID
 		expectedDNSNames := make(map[string]string)
 		for _, node := range nodes {
-			nodeID := strconv.FormatUint(node.GetId(), 10)
-			expectedDNSNames[nodeID] = fmt.Sprintf("%d-givenname.headscale.net.", node.GetId())
+			nodeID := node.Id
+			expectedDNSNames[nodeID] = fmt.Sprintf("%s-givenname.headscale.net.", node.Id)
 		}
 
 		// Verify from each client's perspective
@@ -981,9 +981,9 @@ func TestUpdateHostnameFromClient(t *testing.T) {
 		}
 
 		for _, node := range nodes {
-			hostname := hostnames[strconv.FormatUint(node.GetId(), 10)]
-			givenName := fmt.Sprintf("%d-givenname", node.GetId())
-			if node.GetName() != hostname+"NEW" || node.GetGivenName() != givenName {
+			hostname := hostnames[node.Id]
+			givenName := fmt.Sprintf("%s-givenname", node.Id)
+			if node.Name != hostname+"NEW" || node.GivenName != givenName {
 				return false
 			}
 		}
@@ -1264,7 +1264,7 @@ func TestExpireNode(t *testing.T) {
 				"headscale", "nodes", "expire", "--identifier", selfID, "--output", "json",
 			})
 			require.NoError(t, err)
-			var node v1.Node
+			var node clientv1.Node
 			require.NoError(t, json.Unmarshal([]byte(result), &node))
 
 			require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -1282,12 +1282,12 @@ func TestExpireNode(t *testing.T) {
 					return
 				}
 				for _, current := range nodes {
-					if current.GetId() == node.GetId() {
-						assert.False(c, current.GetOnline(), "expired node must be offline in the admin API")
+					if current.Id == node.Id {
+						assert.False(c, current.Online, "expired node must be offline in the admin API")
 						return
 					}
 				}
-				c.Errorf("expired node %d disappeared", node.GetId())
+				c.Errorf("expired node %s disappeared", node.Id)
 			}, integrationutil.StatusReadyTimeout, integrationutil.FastPoll, "Headscale must report the expired node offline")
 
 			require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -1295,7 +1295,7 @@ func TestExpireNode(t *testing.T) {
 				if !assert.NoError(c, err) {
 					return
 				}
-				connection, found := info.ConnectedNodes[strconv.FormatUint(node.GetId(), 10)]
+				connection, found := info.ConnectedNodes[node.Id]
 				if assert.True(c, found) {
 					assert.True(c, connection.Connected)
 					assert.Positive(c, connection.ActiveConnections)
@@ -1323,7 +1323,7 @@ func TestExpireNode(t *testing.T) {
 				}, integrationutil.StatusReadyTimeout, integrationutil.FastPoll, "peer must see the expired node offline")
 
 				require.EventuallyWithT(t, func(c *assert.CollectT) {
-					_, stderr, _ := peer.Execute([]string{"tailscale", "ping", node.GetName()})
+					_, stderr, _ := peer.Execute([]string{"tailscale", "ping", node.Name})
 					assert.Contains(c, stderr, "node key has expired")
 				}, integrationutil.StatusReadyTimeout, integrationutil.FastPoll, "expired node must not be reachable")
 			}
@@ -1331,7 +1331,7 @@ func TestExpireNode(t *testing.T) {
 			// No tailscale up/login: restoring expiry must recover the client
 			// using its existing node key and control connection.
 			_, err = headscale.Execute([]string{
-				"headscale", "nodes", "expire", "--identifier", strconv.FormatUint(node.GetId(), 10), "--disable",
+				"headscale", "nodes", "expire", "--identifier", node.Id, "--disable",
 			})
 			require.NoError(t, err)
 			require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -1349,12 +1349,12 @@ func TestExpireNode(t *testing.T) {
 					return
 				}
 				for _, current := range nodes {
-					if current.GetId() == node.GetId() {
-						assert.True(c, current.GetOnline())
+					if current.Id == node.Id {
+						assert.True(c, current.Online)
 						return
 					}
 				}
-				c.Errorf("restored node %d disappeared", node.GetId())
+				c.Errorf("restored node %s disappeared", node.Id)
 			}, integrationutil.StatusReadyTimeout, integrationutil.FastPoll, "restored node must be online in the admin API")
 
 			require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -1415,19 +1415,19 @@ func TestSetNodeExpiryInFuture(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	var node v1.Node
+	var node clientv1.Node
 	err = json.Unmarshal([]byte(result), &node)
 	require.NoError(t, err)
 
-	require.True(t, node.GetExpiry().AsTime().After(time.Now()))
-	require.WithinDuration(t, targetExpiry, node.GetExpiry().AsTime(), 2*time.Second)
+	require.True(t, node.Expiry.After(time.Now()))
+	require.WithinDuration(t, targetExpiry, *node.Expiry, 2*time.Second)
 
 	var nodeKey key.NodePublic
-	err = nodeKey.UnmarshalText([]byte(node.GetNodeKey()))
+	err = nodeKey.UnmarshalText([]byte(node.NodeKey))
 	require.NoError(t, err)
 
 	for _, client := range allClients {
-		if client.Hostname() == node.GetName() {
+		if client.Hostname() == node.Name {
 			continue
 		}
 
@@ -1512,10 +1512,10 @@ func TestDisableNodeExpiry(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	var node v1.Node
+	var node clientv1.Node
 	err = json.Unmarshal([]byte(result), &node)
 	require.NoError(t, err)
-	require.NotNil(t, node.GetExpiry(), "node should have an expiry set")
+	require.NotNil(t, node.Expiry, "node should have an expiry set")
 
 	// Now disable the expiry.
 	result, err = headscale.Execute(
@@ -1528,23 +1528,23 @@ func TestDisableNodeExpiry(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	var nodeDisabled v1.Node
+	var nodeDisabled clientv1.Node
 	err = json.Unmarshal([]byte(result), &nodeDisabled)
 	require.NoError(t, err)
 
 	// Expiry should be nil (or zero time) when disabled.
-	if nodeDisabled.GetExpiry() != nil {
-		require.True(t, nodeDisabled.GetExpiry().AsTime().IsZero(),
+	if nodeDisabled.Expiry != nil {
+		require.True(t, nodeDisabled.Expiry.IsZero(),
 			"node expiry should be zero/nil after disabling")
 	}
 
 	var nodeKey key.NodePublic
-	err = nodeKey.UnmarshalText([]byte(nodeDisabled.GetNodeKey()))
+	err = nodeKey.UnmarshalText([]byte(nodeDisabled.NodeKey))
 	require.NoError(t, err)
 
 	// Verify peers see the node as not expired.
 	for _, client := range allClients {
-		if client.Hostname() == nodeDisabled.GetName() {
+		if client.Hostname() == nodeDisabled.Name {
 			continue
 		}
 
@@ -1636,7 +1636,7 @@ func TestNodeOnlineStatus(t *testing.T) {
 			return
 		}
 
-		var nodes []*v1.Node
+		var nodes []*clientv1.Node
 		assert.EventuallyWithT(t, func(ct *assert.CollectT) {
 			result, err := headscale.Execute([]string{
 				"headscale", "nodes", "list", "--output", "json",
@@ -1651,9 +1651,9 @@ func TestNodeOnlineStatus(t *testing.T) {
 				// All nodes should be online
 				assert.Truef(
 					ct,
-					node.GetOnline(),
+					node.Online,
 					"expected %s to have online status in Headscale, marked as offline %s after start",
-					node.GetName(),
+					node.Name,
 					time.Since(start),
 				)
 			}
@@ -1842,7 +1842,7 @@ func TestNodeDeletionEndsLongPoll(t *testing.T) {
 			"client %s must be Running before the deletion", client.Hostname())
 	}
 
-	var nodeIDsByName map[string]uint64
+	var nodeIDsByName map[string]string
 
 	assert.EventuallyWithT(t, func(ct *assert.CollectT) {
 		nodes, err := headscale.ListNodes()
@@ -1850,10 +1850,10 @@ func TestNodeDeletionEndsLongPoll(t *testing.T) {
 			return
 		}
 
-		ids := make(map[string]uint64, len(nodes))
+		ids := make(map[string]string, len(nodes))
 
 		for _, node := range nodes {
-			ids[node.GetName()] = node.GetId()
+			ids[node.Name] = node.Id
 		}
 
 		for _, client := range allClients {
@@ -1869,7 +1869,7 @@ func TestNodeDeletionEndsLongPoll(t *testing.T) {
 	for i, deleted := range allClients {
 		deletedID, ok := nodeIDsByName[deleted.Hostname()]
 		require.True(t, ok, "node list must contain client %s", deleted.Hostname())
-		require.NoError(t, headscale.DeleteNode(deletedID))
+		require.NoError(t, headscale.DeleteNode(mustParseID(deletedID)))
 
 		require.NoError(t, deleted.WaitForNeedsLogin(integrationutil.StatusReadyTimeout),
 			"deleted client %s must stop polling and ask for a new login", deleted.Hostname())
@@ -1925,7 +1925,7 @@ func Test2118DeletingOnlineNodePanics(t *testing.T) {
 	require.NoError(t, err)
 
 	// Test list all nodes after added otherUser
-	var nodeList []v1.Node
+	var nodeList []clientv1.Node
 	err = executeAndUnmarshal(
 		headscale,
 		[]string{
@@ -1939,8 +1939,8 @@ func Test2118DeletingOnlineNodePanics(t *testing.T) {
 	)
 	require.NoError(t, err)
 	assert.Len(t, nodeList, 2)
-	assert.True(t, nodeList[0].GetOnline())
-	assert.True(t, nodeList[1].GetOnline())
+	assert.True(t, nodeList[0].Online)
+	assert.True(t, nodeList[1].Online)
 
 	// Delete the first node, which is online
 	_, err = headscale.Execute(
@@ -1950,7 +1950,7 @@ func Test2118DeletingOnlineNodePanics(t *testing.T) {
 			"delete",
 			"--identifier",
 			// Delete the last added machine
-			fmt.Sprintf("%d", nodeList[0].GetId()),
+			nodeList[0].Id,
 			"--output",
 			"json",
 			"--force",
@@ -1959,7 +1959,7 @@ func Test2118DeletingOnlineNodePanics(t *testing.T) {
 	require.NoError(t, err)
 
 	// Ensure that the node has been deleted, this did not occur due to a panic.
-	var nodeListAfter []v1.Node
+	var nodeListAfter []clientv1.Node
 	assert.EventuallyWithT(t, func(ct *assert.CollectT) {
 		err = executeAndUnmarshal(
 			headscale,
@@ -1989,6 +1989,6 @@ func Test2118DeletingOnlineNodePanics(t *testing.T) {
 	)
 	require.NoError(t, err)
 	assert.Len(t, nodeListAfter, 1)
-	assert.True(t, nodeListAfter[0].GetOnline())
-	assert.Equal(t, nodeList[1].GetId(), nodeListAfter[0].GetId())
+	assert.True(t, nodeListAfter[0].Online)
+	assert.Equal(t, nodeList[1].Id, nodeListAfter[0].Id)
 }

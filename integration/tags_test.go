@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/juanfont/headscale/gen/go/headscale/v1"
+	clientv1 "github.com/juanfont/headscale/gen/client/v1"
 	policyv2 "github.com/juanfont/headscale/hscontrol/policy/v2"
 	"github.com/juanfont/headscale/hscontrol/util"
 	"github.com/juanfont/headscale/integration/hsic"
@@ -68,19 +68,19 @@ func tagsEqual(actual, expected []string) bool {
 }
 
 // assertNodeHasTagsWithCollect asserts that a node has exactly the expected tags (order-independent).
-func assertNodeHasTagsWithCollect(c *assert.CollectT, node *v1.Node, expectedTags []string) {
-	actualTags := node.GetTags()
+func assertNodeHasTagsWithCollect(c *assert.CollectT, node *clientv1.Node, expectedTags []string) {
+	actualTags := node.Tags
 	sortedActual := append([]string{}, actualTags...)
 	sortedExpected := append([]string{}, expectedTags...)
 
 	sort.Strings(sortedActual)
 	sort.Strings(sortedExpected)
-	assert.Equal(c, sortedExpected, sortedActual, "Node %s tags mismatch", node.GetName())
+	assert.Equal(c, sortedExpected, sortedActual, "Node %s tags mismatch", node.Name)
 }
 
 // assertNodeHasNoTagsWithCollect asserts that a node has no tags.
-func assertNodeHasNoTagsWithCollect(c *assert.CollectT, node *v1.Node) {
-	assert.Empty(c, node.GetTags(), "Node %s should have no tags, but has: %v", node.GetName(), node.GetTags())
+func assertNodeHasNoTagsWithCollect(c *assert.CollectT, node *clientv1.Node) {
+	assert.Empty(c, node.Tags, "Node %s should have no tags, but has: %v", node.Name, node.Tags)
 }
 
 // assertNodeSelfHasTagsWithCollect asserts that a client's self view has exactly the expected tags.
@@ -149,12 +149,12 @@ func TestTagsAuthKeyWithTagRequestDifferentTag(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey with tag:valid-owned
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
 	require.NoError(t, err)
-	t.Logf("Created tagged PreAuthKey with tags: %v", authKey.GetAclTags())
+	t.Logf("Created tagged PreAuthKey with tags: %v", authKey.AclTags)
 
 	// Create a tailscale client that will try to use --advertise-tags with a DIFFERENT tag
 	client, err := scenario.CreateTailscaleNode(
@@ -165,7 +165,7 @@ func TestTagsAuthKeyWithTagRequestDifferentTag(t *testing.T) {
 	require.NoError(t, err)
 
 	// Login should fail because the advertised tags don't match the auth key's tags
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 
 	// Document actual behavior - we expect this to fail
 	if err != nil {
@@ -181,7 +181,7 @@ func TestTagsAuthKeyWithTagRequestDifferentTag(t *testing.T) {
 			assert.NoError(c, err)
 
 			if len(nodes) == 1 {
-				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].GetTags())
+				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].Tags)
 			}
 		}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "checking node state")
 
@@ -223,12 +223,12 @@ func TestTagsAuthKeyWithTagNoAdvertiseFlag(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey with tag:valid-owned
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
 	require.NoError(t, err)
-	t.Logf("Created tagged PreAuthKey with tags: %v", authKey.GetAclTags())
+	t.Logf("Created tagged PreAuthKey with tags: %v", authKey.AclTags)
 
 	// Create a tailscale client WITHOUT --advertise-tags
 	client, err := scenario.CreateTailscaleNode(
@@ -239,7 +239,7 @@ func TestTagsAuthKeyWithTagNoAdvertiseFlag(t *testing.T) {
 	require.NoError(t, err)
 
 	// Login with the tagged PreAuthKey
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for node to be registered and verify it has the key's tags
@@ -250,7 +250,7 @@ func TestTagsAuthKeyWithTagNoAdvertiseFlag(t *testing.T) {
 
 		if len(nodes) == 1 {
 			node := nodes[0]
-			t.Logf("Node registered with tags: %v", node.GetTags())
+			t.Logf("Node registered with tags: %v", node.Tags)
 			assertNodeHasTagsWithCollect(c, node, []string{"tag:valid-owned"})
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "verifying node inherited tags from auth key")
@@ -295,7 +295,7 @@ func TestTagsAuthKeyWithTagCannotAddViaCLI(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey with tag:valid-owned
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
@@ -309,7 +309,7 @@ func TestTagsAuthKeyWithTagCannotAddViaCLI(t *testing.T) {
 	require.NoError(t, err)
 
 	// Initial login
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for initial registration
@@ -329,7 +329,7 @@ func TestTagsAuthKeyWithTagCannotAddViaCLI(t *testing.T) {
 	command := []string{
 		"tailscale", "up",
 		"--login-server=" + headscale.GetEndpoint(),
-		"--authkey=" + authKey.GetKey(),
+		"--authkey=" + authKey.Key,
 		"--advertise-tags=tag:valid-owned,tag:second",
 	}
 	_, stderr, err := client.Execute(command)
@@ -347,10 +347,10 @@ func TestTagsAuthKeyWithTagCannotAddViaCLI(t *testing.T) {
 
 			if len(nodes) == 1 {
 				// If still only has original tag, that's the expected behavior
-				if tagsEqual(nodes[0].GetTags(), []string{"tag:valid-owned"}) {
-					t.Logf("Test 2.3 PASS: Tags unchanged after CLI attempt: %v", nodes[0].GetTags())
+				if tagsEqual(nodes[0].Tags, []string{"tag:valid-owned"}) {
+					t.Logf("Test 2.3 PASS: Tags unchanged after CLI attempt: %v", nodes[0].Tags)
 				} else {
-					t.Logf("Test 2.3 FAIL: Tags changed unexpectedly to: %v", nodes[0].GetTags())
+					t.Logf("Test 2.3 FAIL: Tags changed unexpectedly to: %v", nodes[0].Tags)
 					assert.Fail(c, "Tags should not have changed")
 				}
 			}
@@ -395,7 +395,7 @@ func TestTagsAuthKeyWithTagCannotChangeViaCLI(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey with tag:valid-owned
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
@@ -409,7 +409,7 @@ func TestTagsAuthKeyWithTagCannotChangeViaCLI(t *testing.T) {
 	require.NoError(t, err)
 
 	// Initial login
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for initial registration
@@ -425,7 +425,7 @@ func TestTagsAuthKeyWithTagCannotChangeViaCLI(t *testing.T) {
 	command := []string{
 		"tailscale", "up",
 		"--login-server=" + headscale.GetEndpoint(),
-		"--authkey=" + authKey.GetKey(),
+		"--authkey=" + authKey.Key,
 		"--advertise-tags=tag:second",
 	}
 	_, stderr, err := client.Execute(command)
@@ -442,10 +442,10 @@ func TestTagsAuthKeyWithTagCannotChangeViaCLI(t *testing.T) {
 			assert.NoError(c, err)
 
 			if len(nodes) == 1 {
-				if tagsEqual(nodes[0].GetTags(), []string{"tag:valid-owned"}) {
-					t.Logf("Test 2.4 PASS: Tags unchanged: %v", nodes[0].GetTags())
+				if tagsEqual(nodes[0].Tags, []string{"tag:valid-owned"}) {
+					t.Logf("Test 2.4 PASS: Tags unchanged: %v", nodes[0].Tags)
 				} else {
-					t.Logf("Test 2.4 FAIL: Tags changed unexpectedly to: %v", nodes[0].GetTags())
+					t.Logf("Test 2.4 FAIL: Tags changed unexpectedly to: %v", nodes[0].Tags)
 					assert.Fail(c, "Tags should not have changed")
 				}
 			}
@@ -491,7 +491,7 @@ func TestTagsAuthKeyWithTagAdminOverrideReauthPreserves(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey with tag:valid-owned
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, true, false, []string{"tag:valid-owned"})
@@ -505,7 +505,7 @@ func TestTagsAuthKeyWithTagAdminOverrideReauthPreserves(t *testing.T) {
 	require.NoError(t, err)
 
 	// Initial login
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for initial registration and get node ID
@@ -517,7 +517,7 @@ func TestTagsAuthKeyWithTagAdminOverrideReauthPreserves(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
+			nodeID = mustParseID(nodes[0].Id)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
@@ -534,7 +534,7 @@ func TestTagsAuthKeyWithTagAdminOverrideReauthPreserves(t *testing.T) {
 		assert.NoError(c, err)
 
 		if len(nodes) == 1 {
-			t.Logf("After admin assignment, server tags are: %v", nodes[0].GetTags())
+			t.Logf("After admin assignment, server tags are: %v", nodes[0].Tags)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:second"})
 		}
 	}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "verifying admin tag assignment on server")
@@ -550,7 +550,7 @@ func TestTagsAuthKeyWithTagAdminOverrideReauthPreserves(t *testing.T) {
 	command := []string{
 		"tailscale", "up",
 		"--login-server=" + headscale.GetEndpoint(),
-		"--authkey=" + authKey.GetKey(),
+		"--authkey=" + authKey.Key,
 		"--force-reauth",
 	}
 	//nolint:errcheck // Intentionally ignoring error - we check results below
@@ -565,7 +565,7 @@ func TestTagsAuthKeyWithTagAdminOverrideReauthPreserves(t *testing.T) {
 		if len(nodes) >= 1 {
 			// Find the most recently updated node (in case a new one was created)
 			node := nodes[len(nodes)-1]
-			t.Logf("After reauth, server tags are: %v", node.GetTags())
+			t.Logf("After reauth, server tags are: %v", node.Tags)
 
 			// Expected: admin-assigned tags are preserved through reauth
 			assertNodeHasTagsWithCollect(c, node, []string{"tag:second"})
@@ -621,7 +621,7 @@ func TestTagsReauthDifferentKeyRetagsNode(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// KEY1: single-use tag:valid-owned.
 	key1, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
@@ -633,11 +633,11 @@ func TestTagsReauthDifferentKeyRetagsNode(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = client.Login(headscale.GetEndpoint(), key1.GetKey())
+	err = client.Login(headscale.GetEndpoint(), key1.Key)
 	require.NoError(t, err)
 
 	var (
-		initialNodeID uint64
+		initialNodeID string
 		initialIPs    []string
 	)
 
@@ -647,13 +647,13 @@ func TestTagsReauthDifferentKeyRetagsNode(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			initialNodeID = nodes[0].GetId()
-			initialIPs = nodes[0].GetIpAddresses()
+			initialNodeID = nodes[0].Id
+			initialIPs = nodes[0].IpAddresses
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
 
-	t.Logf("Step 1: node %d registered with tag:valid-owned, IPs %v", initialNodeID, initialIPs)
+	t.Logf("Step 1: node %s registered with tag:valid-owned, IPs %v", initialNodeID, initialIPs)
 
 	// KEY2: fresh single-use tag:second. Re-key via --force-reauth.
 	key2, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:second"})
@@ -664,7 +664,7 @@ func TestTagsReauthDifferentKeyRetagsNode(t *testing.T) {
 		"tailscale", "up",
 		"--login-server=" + headscale.GetEndpoint(),
 		"--hostname=" + client.Hostname(),
-		"--authkey=" + key2.GetKey(),
+		"--authkey=" + key2.Key,
 		"--force-reauth",
 	})
 
@@ -676,8 +676,8 @@ func TestTagsReauthDifferentKeyRetagsNode(t *testing.T) {
 
 		if len(nodes) == 1 {
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:second"})
-			assert.Equal(c, initialNodeID, nodes[0].GetId(), "node ID must be unchanged")
-			assert.ElementsMatch(c, initialIPs, nodes[0].GetIpAddresses(), "IPs must be preserved")
+			assert.Equal(c, initialNodeID, nodes[0].Id, "node ID must be unchanged")
+			assert.ElementsMatch(c, initialIPs, nodes[0].IpAddresses, "IPs must be preserved")
 		}
 	}, integrationutil.ScaledTimeout(20*time.Second), integrationutil.SlowPoll, "server must reflect the retag")
 
@@ -727,7 +727,7 @@ func TestTagsReauthDifferentKeyRemovesTag(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// KEY1: single-use with BOTH tags.
 	key1, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned", "tag:second"})
@@ -739,10 +739,10 @@ func TestTagsReauthDifferentKeyRemovesTag(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = client.Login(headscale.GetEndpoint(), key1.GetKey())
+	err = client.Login(headscale.GetEndpoint(), key1.Key)
 	require.NoError(t, err)
 
-	var initialNodeID uint64
+	var initialNodeID string
 
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		nodes, err := headscale.ListNodes()
@@ -750,7 +750,7 @@ func TestTagsReauthDifferentKeyRemovesTag(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			initialNodeID = nodes[0].GetId()
+			initialNodeID = nodes[0].Id
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:second", "tag:valid-owned"})
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
@@ -764,7 +764,7 @@ func TestTagsReauthDifferentKeyRemovesTag(t *testing.T) {
 		"tailscale", "up",
 		"--login-server=" + headscale.GetEndpoint(),
 		"--hostname=" + client.Hostname(),
-		"--authkey=" + key2.GetKey(),
+		"--authkey=" + key2.Key,
 		"--force-reauth",
 	})
 
@@ -776,7 +776,7 @@ func TestTagsReauthDifferentKeyRemovesTag(t *testing.T) {
 
 		if len(nodes) == 1 {
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
-			assert.Equal(c, initialNodeID, nodes[0].GetId())
+			assert.Equal(c, initialNodeID, nodes[0].Id)
 		}
 	}, integrationutil.ScaledTimeout(20*time.Second), integrationutil.SlowPoll, "re-keying must replace (remove tag:second), not merge")
 
@@ -825,7 +825,7 @@ func TestTagsAuthKeyWithTagCLICannotModifyAdminTags(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey with tag:valid-owned
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, true, false, []string{"tag:valid-owned"})
@@ -839,7 +839,7 @@ func TestTagsAuthKeyWithTagCLICannotModifyAdminTags(t *testing.T) {
 	require.NoError(t, err)
 
 	// Initial login
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for initial registration and get node ID
@@ -851,7 +851,7 @@ func TestTagsAuthKeyWithTagCLICannotModifyAdminTags(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
+			nodeID = mustParseID(nodes[0].Id)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
 
@@ -880,7 +880,7 @@ func TestTagsAuthKeyWithTagCLICannotModifyAdminTags(t *testing.T) {
 	command := []string{
 		"tailscale", "up",
 		"--login-server=" + headscale.GetEndpoint(),
-		"--authkey=" + authKey.GetKey(),
+		"--authkey=" + authKey.Key,
 		"--advertise-tags=tag:valid-owned",
 	}
 	_, stderr, err := client.Execute(command)
@@ -894,7 +894,7 @@ func TestTagsAuthKeyWithTagCLICannotModifyAdminTags(t *testing.T) {
 		assert.Len(c, nodes, 1, "Should have exactly 1 node")
 
 		if len(nodes) == 1 {
-			t.Logf("After CLI attempt, server tags are: %v", nodes[0].GetTags())
+			t.Logf("After CLI attempt, server tags are: %v", nodes[0].Tags)
 
 			// Expected: tags should remain unchanged (admin wins)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned", "tag:second"})
@@ -947,7 +947,7 @@ func TestTagsAuthKeyWithoutTagCannotRequestTags(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create an auth key WITHOUT tags
 	authKey, err := scenario.CreatePreAuthKey(userID, false, false)
@@ -963,7 +963,7 @@ func TestTagsAuthKeyWithoutTagCannotRequestTags(t *testing.T) {
 	require.NoError(t, err)
 
 	// Login should fail because the auth key has no tags
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	if err != nil {
 		t.Logf("Test 3.1 PASS: Registration correctly rejected: %v", err)
 		assert.ErrorContains(t, err, "requested tags")
@@ -976,7 +976,7 @@ func TestTagsAuthKeyWithoutTagCannotRequestTags(t *testing.T) {
 			assert.NoError(c, err)
 
 			if len(nodes) == 1 {
-				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].GetTags())
+				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].Tags)
 			}
 		}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "checking node state")
 
@@ -1018,7 +1018,7 @@ func TestTagsAuthKeyWithoutTagRegisterNoTags(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create an auth key WITHOUT tags
 	authKey, err := scenario.CreatePreAuthKey(userID, false, false)
@@ -1032,7 +1032,7 @@ func TestTagsAuthKeyWithoutTagRegisterNoTags(t *testing.T) {
 	require.NoError(t, err)
 
 	// Login should succeed
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Verify node has no tags
@@ -1042,7 +1042,7 @@ func TestTagsAuthKeyWithoutTagRegisterNoTags(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			t.Logf("Node registered with tags: %v", nodes[0].GetTags())
+			t.Logf("Node registered with tags: %v", nodes[0].Tags)
 			assertNodeHasNoTagsWithCollect(c, nodes[0])
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "verifying node has no tags")
@@ -1087,7 +1087,7 @@ func TestTagsAuthKeyWithoutTagCannotAddViaCLI(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create an auth key WITHOUT tags
 	authKey, err := scenario.CreatePreAuthKey(userID, true, false)
@@ -1101,7 +1101,7 @@ func TestTagsAuthKeyWithoutTagCannotAddViaCLI(t *testing.T) {
 	require.NoError(t, err)
 
 	// Initial login
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for initial registration
@@ -1121,7 +1121,7 @@ func TestTagsAuthKeyWithoutTagCannotAddViaCLI(t *testing.T) {
 	command := []string{
 		"tailscale", "up",
 		"--login-server=" + headscale.GetEndpoint(),
-		"--authkey=" + authKey.GetKey(),
+		"--authkey=" + authKey.Key,
 		"--advertise-tags=tag:valid-owned",
 	}
 	_, stderr, err := client.Execute(command)
@@ -1137,10 +1137,10 @@ func TestTagsAuthKeyWithoutTagCannotAddViaCLI(t *testing.T) {
 			assert.NoError(c, err)
 
 			if len(nodes) == 1 {
-				if len(nodes[0].GetTags()) == 0 {
+				if len(nodes[0].Tags) == 0 {
 					t.Logf("Test 3.3 PASS: Tags still empty after CLI attempt")
 				} else {
-					t.Logf("Test 3.3 FAIL: Tags changed to: %v", nodes[0].GetTags())
+					t.Logf("Test 3.3 FAIL: Tags changed to: %v", nodes[0].Tags)
 					assert.Fail(c, "Tags should not have changed")
 				}
 			}
@@ -1186,7 +1186,7 @@ func TestTagsAuthKeyWithoutTagCLINoOpAfterAdminWithReset(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create an auth key WITHOUT tags
 	authKey, err := scenario.CreatePreAuthKey(userID, true, false)
@@ -1200,7 +1200,7 @@ func TestTagsAuthKeyWithoutTagCLINoOpAfterAdminWithReset(t *testing.T) {
 	require.NoError(t, err)
 
 	// Initial login
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for initial registration and get node ID
@@ -1212,7 +1212,7 @@ func TestTagsAuthKeyWithoutTagCLINoOpAfterAdminWithReset(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
+			nodeID = mustParseID(nodes[0].Id)
 			assertNodeHasNoTagsWithCollect(c, nodes[0])
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
@@ -1242,7 +1242,7 @@ func TestTagsAuthKeyWithoutTagCLINoOpAfterAdminWithReset(t *testing.T) {
 	command := []string{
 		"tailscale", "up",
 		"--login-server=" + headscale.GetEndpoint(),
-		"--authkey=" + authKey.GetKey(),
+		"--authkey=" + authKey.Key,
 		"--reset",
 	}
 	_, stderr, err := client.Execute(command)
@@ -1255,7 +1255,7 @@ func TestTagsAuthKeyWithoutTagCLINoOpAfterAdminWithReset(t *testing.T) {
 		assert.Len(c, nodes, 1, "Should have exactly 1 node")
 
 		if len(nodes) == 1 {
-			t.Logf("After --reset, server tags are: %v", nodes[0].GetTags())
+			t.Logf("After --reset, server tags are: %v", nodes[0].Tags)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
 		}
 	}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "admin tags should be preserved after --reset on server")
@@ -1306,7 +1306,7 @@ func TestTagsAuthKeyWithoutTagCLINoOpAfterAdminWithEmptyAdvertise(t *testing.T) 
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create an auth key WITHOUT tags
 	authKey, err := scenario.CreatePreAuthKey(userID, true, false)
@@ -1320,7 +1320,7 @@ func TestTagsAuthKeyWithoutTagCLINoOpAfterAdminWithEmptyAdvertise(t *testing.T) 
 	require.NoError(t, err)
 
 	// Initial login
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for initial registration and get node ID
@@ -1332,7 +1332,7 @@ func TestTagsAuthKeyWithoutTagCLINoOpAfterAdminWithEmptyAdvertise(t *testing.T) 
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
+			nodeID = mustParseID(nodes[0].Id)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
 
@@ -1361,7 +1361,7 @@ func TestTagsAuthKeyWithoutTagCLINoOpAfterAdminWithEmptyAdvertise(t *testing.T) 
 	command := []string{
 		"tailscale", "up",
 		"--login-server=" + headscale.GetEndpoint(),
-		"--authkey=" + authKey.GetKey(),
+		"--authkey=" + authKey.Key,
 		"--advertise-tags=",
 	}
 	_, stderr, err := client.Execute(command)
@@ -1374,7 +1374,7 @@ func TestTagsAuthKeyWithoutTagCLINoOpAfterAdminWithEmptyAdvertise(t *testing.T) 
 		assert.Len(c, nodes, 1, "Should have exactly 1 node")
 
 		if len(nodes) == 1 {
-			t.Logf("After empty --advertise-tags, server tags are: %v", nodes[0].GetTags())
+			t.Logf("After empty --advertise-tags, server tags are: %v", nodes[0].Tags)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
 		}
 	}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "admin tags should be preserved after empty --advertise-tags on server")
@@ -1425,7 +1425,7 @@ func TestTagsAuthKeyWithoutTagCLICannotReduceAdminMultiTag(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create an auth key WITHOUT tags
 	authKey, err := scenario.CreatePreAuthKey(userID, true, false)
@@ -1439,7 +1439,7 @@ func TestTagsAuthKeyWithoutTagCLICannotReduceAdminMultiTag(t *testing.T) {
 	require.NoError(t, err)
 
 	// Initial login
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for initial registration and get node ID
@@ -1451,7 +1451,7 @@ func TestTagsAuthKeyWithoutTagCLICannotReduceAdminMultiTag(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
+			nodeID = mustParseID(nodes[0].Id)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
 
@@ -1480,7 +1480,7 @@ func TestTagsAuthKeyWithoutTagCLICannotReduceAdminMultiTag(t *testing.T) {
 	command := []string{
 		"tailscale", "up",
 		"--login-server=" + headscale.GetEndpoint(),
-		"--authkey=" + authKey.GetKey(),
+		"--authkey=" + authKey.Key,
 		"--advertise-tags=tag:valid-owned",
 	}
 	_, stderr, err := client.Execute(command)
@@ -1493,7 +1493,7 @@ func TestTagsAuthKeyWithoutTagCLICannotReduceAdminMultiTag(t *testing.T) {
 		assert.Len(c, nodes, 1, "Should have exactly 1 node")
 
 		if len(nodes) == 1 {
-			t.Logf("After CLI reduce attempt, server tags are: %v", nodes[0].GetTags())
+			t.Logf("After CLI reduce attempt, server tags are: %v", nodes[0].Tags)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned", "tag:second"})
 		}
 	}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "admin tags should be preserved after CLI reduce attempt on server")
@@ -1574,7 +1574,7 @@ func TestTagsUserLoginOwnedTagAtRegistration(t *testing.T) {
 		assert.Len(c, nodes, 1, "Should have exactly 1 node")
 
 		if len(nodes) == 1 {
-			t.Logf("Node registered with tags: %v", nodes[0].GetTags())
+			t.Logf("Node registered with tags: %v", nodes[0].Tags)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "verifying node has advertised tag")
@@ -1646,9 +1646,9 @@ func TestTagsUserLoginNonExistentTagAtRegistration(t *testing.T) {
 				t.Logf("Test 1.2 PASS: Registration rejected - no nodes registered")
 			} else {
 				// If a node was registered, it should NOT have the non-existent tag
-				assert.NotContains(c, nodes[0].GetTags(), "tag:nonexistent",
+				assert.NotContains(c, nodes[0].Tags, "tag:nonexistent",
 					"Non-existent tag should not be applied to node")
-				t.Logf("Test 1.2: Node registered with tags: %v (non-existent tag correctly rejected)", nodes[0].GetTags())
+				t.Logf("Test 1.2: Node registered with tags: %v (non-existent tag correctly rejected)", nodes[0].Tags)
 			}
 		}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "checking node registration result")
 	}
@@ -1714,9 +1714,9 @@ func TestTagsUserLoginUnownedTagAtRegistration(t *testing.T) {
 			t.Logf("Test 1.3 PASS: Registration rejected - no nodes registered")
 		} else {
 			// If a node was registered, it should NOT have the unowned tag
-			assert.NotContains(c, nodes[0].GetTags(), "tag:valid-unowned",
+			assert.NotContains(c, nodes[0].Tags, "tag:valid-unowned",
 				"Unowned tag should not be applied to node (tag:valid-unowned is owned by other-user)")
-			t.Logf("Test 1.3: Node registered with tags: %v (unowned tag correctly rejected)", nodes[0].GetTags())
+			t.Logf("Test 1.3: Node registered with tags: %v (unowned tag correctly rejected)", nodes[0].Tags)
 		}
 	}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "checking node registration result")
 }
@@ -1780,7 +1780,7 @@ func TestTagsUserLoginAddTagViaCLIReauth(t *testing.T) {
 		assert.NoError(c, err)
 
 		if len(nodes) == 1 {
-			t.Logf("Initial tags: %v", nodes[0].GetTags())
+			t.Logf("Initial tags: %v", nodes[0].Tags)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "checking initial tags")
 
@@ -1801,12 +1801,12 @@ func TestTagsUserLoginAddTagViaCLIReauth(t *testing.T) {
 		assert.NoError(c, err)
 
 		if len(nodes) >= 1 {
-			t.Logf("Test 1.4: After CLI, tags are: %v", nodes[0].GetTags())
+			t.Logf("Test 1.4: After CLI, tags are: %v", nodes[0].Tags)
 
-			if tagsEqual(nodes[0].GetTags(), []string{"tag:valid-owned", "tag:second"}) {
+			if tagsEqual(nodes[0].Tags, []string{"tag:valid-owned", "tag:second"}) {
 				t.Logf("Test 1.4 PASS: Both tags present after reauth")
 			} else {
-				t.Logf("Test 1.4: Tags are %v (may require manual reauth completion)", nodes[0].GetTags())
+				t.Logf("Test 1.4: Tags are %v (may require manual reauth completion)", nodes[0].Tags)
 			}
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "checking tags after CLI")
@@ -1871,7 +1871,7 @@ func TestTagsUserLoginRemoveTagViaCLIReauth(t *testing.T) {
 		assert.NoError(c, err)
 
 		if len(nodes) == 1 {
-			t.Logf("Initial tags: %v", nodes[0].GetTags())
+			t.Logf("Initial tags: %v", nodes[0].Tags)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "checking initial tags")
 
@@ -1892,9 +1892,9 @@ func TestTagsUserLoginRemoveTagViaCLIReauth(t *testing.T) {
 		assert.NoError(c, err)
 
 		if len(nodes) >= 1 {
-			t.Logf("Test 1.5: After CLI, tags are: %v", nodes[0].GetTags())
+			t.Logf("Test 1.5: After CLI, tags are: %v", nodes[0].Tags)
 
-			if tagsEqual(nodes[0].GetTags(), []string{"tag:valid-owned"}) {
+			if tagsEqual(nodes[0].Tags, []string{"tag:valid-owned"}) {
 				t.Logf("Test 1.5 PASS: Only one tag after removal")
 			}
 		}
@@ -1965,8 +1965,8 @@ func TestTagsUserLoginCLINoOpAfterAdminAssignment(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
-			t.Logf("Step 1: Node %d registered with tags: %v", nodeID, nodes[0].GetTags())
+			nodeID = mustParseID(nodes[0].Id)
+			t.Logf("Step 1: Node %d registered with tags: %v", nodeID, nodes[0].Tags)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
 
@@ -1980,7 +1980,7 @@ func TestTagsUserLoginCLINoOpAfterAdminAssignment(t *testing.T) {
 		assert.NoError(c, err)
 
 		if len(nodes) == 1 {
-			t.Logf("Step 2: After admin assignment, server tags: %v", nodes[0].GetTags())
+			t.Logf("Step 2: After admin assignment, server tags: %v", nodes[0].Tags)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:second"})
 		}
 	}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "verifying admin assignment on server")
@@ -2006,7 +2006,7 @@ func TestTagsUserLoginCLINoOpAfterAdminAssignment(t *testing.T) {
 		assert.Len(c, nodes, 1, "Should have exactly 1 node")
 
 		if len(nodes) == 1 {
-			t.Logf("Step 3: After CLI, server tags are: %v", nodes[0].GetTags())
+			t.Logf("Step 3: After CLI, server tags are: %v", nodes[0].Tags)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:second"})
 		}
 	}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "admin tags should be preserved - CLI advertise-tags should be no-op on server")
@@ -2082,7 +2082,7 @@ func TestTagsUserLoginCLICannotRemoveAdminTags(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
+			nodeID = mustParseID(nodes[0].Id)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
 
@@ -2096,7 +2096,7 @@ func TestTagsUserLoginCLICannotRemoveAdminTags(t *testing.T) {
 		assert.NoError(c, err)
 
 		if len(nodes) == 1 {
-			t.Logf("After admin assignment, server tags: %v", nodes[0].GetTags())
+			t.Logf("After admin assignment, server tags: %v", nodes[0].Tags)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned", "tag:second"})
 		}
 	}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "verifying admin assignment on server")
@@ -2122,7 +2122,7 @@ func TestTagsUserLoginCLICannotRemoveAdminTags(t *testing.T) {
 		assert.Len(c, nodes, 1, "Should have exactly 1 node")
 
 		if len(nodes) == 1 {
-			t.Logf("Test 1.7: After CLI, server tags are: %v", nodes[0].GetTags())
+			t.Logf("Test 1.7: After CLI, server tags are: %v", nodes[0].Tags)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned", "tag:second"})
 		}
 	}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "admin tags should be preserved - CLI cannot remove them on server")
@@ -2173,12 +2173,12 @@ func TestTagsAuthKeyWithTagRequestNonExistentTag(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey with tag:valid-owned
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
 	require.NoError(t, err)
-	t.Logf("Created tagged PreAuthKey with tags: %v", authKey.GetAclTags())
+	t.Logf("Created tagged PreAuthKey with tags: %v", authKey.AclTags)
 
 	// Create a tailscale client that will try to use --advertise-tags with a NON-EXISTENT tag
 	client, err := scenario.CreateTailscaleNode(
@@ -2189,7 +2189,7 @@ func TestTagsAuthKeyWithTagRequestNonExistentTag(t *testing.T) {
 	require.NoError(t, err)
 
 	// Login should fail because ANY advertise-tags is rejected for PreAuthKey registrations
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	if err != nil {
 		t.Logf("Test 2.7 PASS: Registration correctly rejected with error: %v", err)
 		assert.ErrorContains(t, err, "requested tags")
@@ -2201,7 +2201,7 @@ func TestTagsAuthKeyWithTagRequestNonExistentTag(t *testing.T) {
 			assert.NoError(c, err)
 
 			if len(nodes) == 1 {
-				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].GetTags())
+				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].Tags)
 			}
 		}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "checking node state")
 
@@ -2243,12 +2243,12 @@ func TestTagsAuthKeyWithTagRequestUnownedTag(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey with tag:valid-owned
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
 	require.NoError(t, err)
-	t.Logf("Created tagged PreAuthKey with tags: %v", authKey.GetAclTags())
+	t.Logf("Created tagged PreAuthKey with tags: %v", authKey.AclTags)
 
 	// Create a tailscale client that will try to use --advertise-tags with an UNOWNED tag
 	client, err := scenario.CreateTailscaleNode(
@@ -2259,7 +2259,7 @@ func TestTagsAuthKeyWithTagRequestUnownedTag(t *testing.T) {
 	require.NoError(t, err)
 
 	// Login should fail because ANY advertise-tags is rejected for PreAuthKey registrations
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	if err != nil {
 		t.Logf("Test 2.8 PASS: Registration correctly rejected with error: %v", err)
 		assert.ErrorContains(t, err, "requested tags")
@@ -2271,7 +2271,7 @@ func TestTagsAuthKeyWithTagRequestUnownedTag(t *testing.T) {
 			assert.NoError(c, err)
 
 			if len(nodes) == 1 {
-				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].GetTags())
+				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].Tags)
 			}
 		}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "checking node state")
 
@@ -2317,7 +2317,7 @@ func TestTagsAuthKeyWithoutTagRequestNonExistentTag(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create an auth key WITHOUT tags
 	authKey, err := scenario.CreatePreAuthKey(userID, false, false)
@@ -2333,7 +2333,7 @@ func TestTagsAuthKeyWithoutTagRequestNonExistentTag(t *testing.T) {
 	require.NoError(t, err)
 
 	// Login should fail because ANY advertise-tags is rejected for PreAuthKey registrations
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	if err != nil {
 		t.Logf("Test 3.7 PASS: Registration correctly rejected: %v", err)
 		assert.ErrorContains(t, err, "requested tags")
@@ -2345,7 +2345,7 @@ func TestTagsAuthKeyWithoutTagRequestNonExistentTag(t *testing.T) {
 			assert.NoError(c, err)
 
 			if len(nodes) == 1 {
-				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].GetTags())
+				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].Tags)
 			}
 		}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "checking node state")
 
@@ -2387,7 +2387,7 @@ func TestTagsAuthKeyWithoutTagRequestUnownedTag(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create an auth key WITHOUT tags
 	authKey, err := scenario.CreatePreAuthKey(userID, false, false)
@@ -2403,7 +2403,7 @@ func TestTagsAuthKeyWithoutTagRequestUnownedTag(t *testing.T) {
 	require.NoError(t, err)
 
 	// Login should fail because ANY advertise-tags is rejected for PreAuthKey registrations
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	if err != nil {
 		t.Logf("Test 3.8 PASS: Registration correctly rejected: %v", err)
 		assert.ErrorContains(t, err, "requested tags")
@@ -2415,7 +2415,7 @@ func TestTagsAuthKeyWithoutTagRequestUnownedTag(t *testing.T) {
 			assert.NoError(c, err)
 
 			if len(nodes) == 1 {
-				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].GetTags())
+				t.Logf("Node registered with tags: %v (expected rejection)", nodes[0].Tags)
 			}
 		}, integrationutil.ScaledTimeout(10*time.Second), integrationutil.SlowPoll, "checking node state")
 
@@ -2461,7 +2461,7 @@ func TestTagsAdminAPICannotSetNonExistentTag(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey to register a node
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
@@ -2474,7 +2474,7 @@ func TestTagsAdminAPICannotSetNonExistentTag(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for registration and get node ID
@@ -2486,8 +2486,8 @@ func TestTagsAdminAPICannotSetNonExistentTag(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
-			t.Logf("Node %d registered with tags: %v", nodeID, nodes[0].GetTags())
+			nodeID = mustParseID(nodes[0].Id)
+			t.Logf("Node %d registered with tags: %v", nodeID, nodes[0].Tags)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for registration")
 
@@ -2533,7 +2533,7 @@ func TestTagsAdminAPICanSetUnownedTag(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey to register a node
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
@@ -2546,7 +2546,7 @@ func TestTagsAdminAPICanSetUnownedTag(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for registration and get node ID
@@ -2558,8 +2558,8 @@ func TestTagsAdminAPICanSetUnownedTag(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
-			t.Logf("Node %d registered with tags: %v", nodeID, nodes[0].GetTags())
+			nodeID = mustParseID(nodes[0].Id)
+			t.Logf("Node %d registered with tags: %v", nodeID, nodes[0].Tags)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for registration")
 
@@ -2621,7 +2621,7 @@ func TestTagsAdminAPICannotRemoveAllTags(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey to register a node
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
@@ -2634,7 +2634,7 @@ func TestTagsAdminAPICannotRemoveAllTags(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for registration and get node ID
@@ -2646,8 +2646,8 @@ func TestTagsAdminAPICannotRemoveAllTags(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
-			t.Logf("Node %d registered with tags: %v", nodeID, nodes[0].GetTags())
+			nodeID = mustParseID(nodes[0].Id)
+			t.Logf("Node %d registered with tags: %v", nodeID, nodes[0].Tags)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for registration")
 
@@ -2768,7 +2768,7 @@ func TestTagsIssue2978ReproTagReplacement(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
+			nodeID = mustParseID(nodes[0].Id)
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
@@ -2943,7 +2943,7 @@ func TestTagsAdminAPICannotSetInvalidFormat(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// Create a tagged PreAuthKey to register a node
 	authKey, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
@@ -2956,7 +2956,7 @@ func TestTagsAdminAPICannotSetInvalidFormat(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for registration and get node ID
@@ -2968,8 +2968,8 @@ func TestTagsAdminAPICannotSetInvalidFormat(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			nodeID = nodes[0].GetId()
-			t.Logf("Node %d registered with tags: %v", nodeID, nodes[0].GetTags())
+			nodeID = mustParseID(nodes[0].Id)
+			t.Logf("Node %d registered with tags: %v", nodeID, nodes[0].Tags)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for registration")
 
@@ -3063,7 +3063,7 @@ func TestTagsUserLoginReauthWithEmptyTagsRemovesAllTags(t *testing.T) {
 		require.NoError(t, err)
 
 		// Verify initial tags
-		var initialNodeID uint64
+		var initialNodeID string
 
 		assert.EventuallyWithT(t, func(c *assert.CollectT) {
 			nodes, err := headscale.ListNodes()
@@ -3072,9 +3072,9 @@ func TestTagsUserLoginReauthWithEmptyTagsRemovesAllTags(t *testing.T) {
 
 			if len(nodes) == 1 {
 				node := nodes[0]
-				initialNodeID = node.GetId()
-				t.Logf("Initial state - Node ID: %d, Tags: %v, User: %s",
-					node.GetId(), node.GetTags(), node.GetUser().GetName())
+				initialNodeID = node.Id
+				t.Logf("Initial state - Node ID: %s, Tags: %v, User: %s",
+					node.Id, node.Tags, node.User.Name)
 
 				// Verify node has the expected tags
 				assertNodeHasTagsWithCollect(c, node, []string{"tag:valid-owned", "tag:second"})
@@ -3134,25 +3134,25 @@ func TestTagsUserLoginReauthWithEmptyTagsRemovesAllTags(t *testing.T) {
 
 			if len(nodes) >= 1 {
 				node := nodes[0]
-				t.Logf("After reauth - Node ID: %d, Tags: %v, User: %s",
-					node.GetId(), node.GetTags(), node.GetUser().GetName())
+				t.Logf("After reauth - Node ID: %s, Tags: %v, User: %s",
+					node.Id, node.Tags, node.User.Name)
 
 				// Assert: Node should have NO tags
 				assertNodeHasNoTagsWithCollect(c, node)
 
 				// Assert: Node should be owned by the user (not tagged-devices)
-				assert.Equal(c, tagTestUser, node.GetUser().GetName(),
+				assert.Equal(c, tagTestUser, node.User.Name,
 					"Node ownership should return to user %s after untagging", tagTestUser)
 
 				// Verify the node ID is still the same (not a new registration)
-				assert.Equal(c, initialNodeID, node.GetId(),
+				assert.Equal(c, initialNodeID, node.Id,
 					"Node ID should remain the same after reauth")
 
-				if len(node.GetTags()) == 0 && node.GetUser().GetName() == tagTestUser {
+				if len(node.Tags) == 0 && node.User.Name == tagTestUser {
 					t.Logf("Test #2979 (%s) PASS: Node successfully untagged and ownership returned to user", tc.name)
 				} else {
 					t.Logf("Test #2979 (%s) FAIL: Expected no tags and user=%s, got tags=%v user=%s",
-						tc.name, tagTestUser, node.GetTags(), node.GetUser().GetName())
+						tc.name, tagTestUser, node.Tags, node.User.Name)
 				}
 			}
 		}, integrationutil.HAConvergeTimeout, 1*time.Second, "verifying tags removed and ownership returned")
@@ -3202,7 +3202,7 @@ func TestTagsAuthKeyWithoutUserInheritsTags(t *testing.T) {
 		Tags:      []string{"tag:valid-owned"},
 	})
 	require.NoError(t, err)
-	t.Logf("Created tags-only PreAuthKey with tags: %v", authKey.GetAclTags())
+	t.Logf("Created tags-only PreAuthKey with tags: %v", authKey.AclTags)
 
 	// Create a tailscale client WITHOUT --advertise-tags
 	client, err := scenario.CreateTailscaleNode(
@@ -3213,7 +3213,7 @@ func TestTagsAuthKeyWithoutUserInheritsTags(t *testing.T) {
 	require.NoError(t, err)
 
 	// Login with the tags-only auth key
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	// Wait for node to be registered and verify it has the key's tags
@@ -3225,7 +3225,7 @@ func TestTagsAuthKeyWithoutUserInheritsTags(t *testing.T) {
 
 		if len(nodes) == 1 {
 			node := nodes[0]
-			t.Logf("Node registered with tags: %v", node.GetTags())
+			t.Logf("Node registered with tags: %v", node.Tags)
 			assertNodeHasTagsWithCollect(c, node, []string{"tag:valid-owned"})
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "verifying node inherited tags from auth key")
@@ -3273,7 +3273,7 @@ func TestTagsAuthKeyWithoutUserRejectsAdvertisedTags(t *testing.T) {
 		Tags:      []string{"tag:valid-owned"},
 	})
 	require.NoError(t, err)
-	t.Logf("Created tags-only PreAuthKey with tags: %v", authKey.GetAclTags())
+	t.Logf("Created tags-only PreAuthKey with tags: %v", authKey.AclTags)
 
 	// Create a tailscale client WITH --advertise-tags for a DIFFERENT tag
 	client, err := scenario.CreateTailscaleNode(
@@ -3284,7 +3284,7 @@ func TestTagsAuthKeyWithoutUserRejectsAdvertisedTags(t *testing.T) {
 	require.NoError(t, err)
 
 	// Login should fail because ANY advertise-tags is rejected for PreAuthKey registrations
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	if err != nil {
 		t.Logf("Test 5.2 PASS: Registration correctly rejected with error: %v", err)
 		assert.ErrorContains(t, err, "requested tags")
@@ -3341,7 +3341,7 @@ func TestTagsAuthKeyWithoutUserCLIRegisterAddsUserDevice(t *testing.T) {
 		Tags:      []string{"tag:valid-owned"},
 	})
 	require.NoError(t, err)
-	t.Logf("Created tags-only PreAuthKey (no user) with tags: %v", authKey.GetAclTags())
+	t.Logf("Created tags-only PreAuthKey (no user) with tags: %v", authKey.AclTags)
 
 	client, err := scenario.CreateTailscaleNode(
 		"head",
@@ -3349,13 +3349,13 @@ func TestTagsAuthKeyWithoutUserCLIRegisterAddsUserDevice(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = client.Login(headscale.GetEndpoint(), authKey.GetKey())
+	err = client.Login(headscale.GetEndpoint(), authKey.Key)
 	require.NoError(t, err)
 
 	err = client.WaitForRunning(integrationutil.PeerSyncTimeout())
 	require.NoError(t, err)
 
-	var taggedID uint64
+	var taggedID string
 
 	// Verify initial state: node is tagged
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -3365,8 +3365,8 @@ func TestTagsAuthKeyWithoutUserCLIRegisterAddsUserDevice(t *testing.T) {
 
 		if len(nodes) == 1 {
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
-			taggedID = nodes[0].GetId()
-			t.Logf("Initial state - Node ID: %d, Tags: %v", nodes[0].GetId(), nodes[0].GetTags())
+			taggedID = nodes[0].Id
+			t.Logf("Initial state - Node ID: %s, Tags: %v", nodes[0].Id, nodes[0].Tags)
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "node should be tagged initially")
 
@@ -3404,14 +3404,14 @@ func TestTagsAuthKeyWithoutUserCLIRegisterAddsUserDevice(t *testing.T) {
 		assert.Len(c, nodes, 2)
 
 		for _, node := range nodes {
-			if node.GetId() == taggedID {
+			if node.Id == taggedID {
 				assertNodeHasTagsWithCollect(c, node, []string{"tag:valid-owned"})
 
 				continue
 			}
 
 			assertNodeHasNoTagsWithCollect(c, node)
-			assert.Equal(c, tagTestUser, node.GetUser().GetName(), "the login's device belongs to the user")
+			assert.Equal(c, tagTestUser, node.User.Name, "the login's device belongs to the user")
 		}
 	}, integrationutil.HAConvergeTimeout, 1*time.Second, "login should add a user device beside the tagged node")
 }
@@ -3454,7 +3454,7 @@ func TestTaggedNodeLogoutReloginSingleUseKeyOnline(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// KEY1: single-use tag:valid-owned. Initial join.
 	key1, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
@@ -3466,10 +3466,10 @@ func TestTaggedNodeLogoutReloginSingleUseKeyOnline(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = client.Login(headscale.GetEndpoint(), key1.GetKey())
+	err = client.Login(headscale.GetEndpoint(), key1.Key)
 	require.NoError(t, err)
 
-	var initialNodeID uint64
+	var initialNodeID string
 
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		nodes, err := headscale.ListNodes()
@@ -3477,9 +3477,9 @@ func TestTaggedNodeLogoutReloginSingleUseKeyOnline(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			initialNodeID = nodes[0].GetId()
+			initialNodeID = nodes[0].Id
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
-			assert.Nil(c, nodes[0].GetExpiry(), "tagged node must have no expiry")
+			assert.Nil(c, nodes[0].Expiry, "tagged node must have no expiry")
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
 
@@ -3499,7 +3499,7 @@ func TestTaggedNodeLogoutReloginSingleUseKeyOnline(t *testing.T) {
 
 		if len(nodes) == 1 {
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
-			assert.Nil(c, nodes[0].GetExpiry(), "#3371: logout must not stamp expiry on a tagged node")
+			assert.Nil(c, nodes[0].Expiry, "#3371: logout must not stamp expiry on a tagged node")
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "tagged node must survive logout without expiry")
 
@@ -3507,7 +3507,7 @@ func TestTaggedNodeLogoutReloginSingleUseKeyOnline(t *testing.T) {
 	key2, err := scenario.CreatePreAuthKeyWithTags(userID, false, false, []string{"tag:valid-owned"})
 	require.NoError(t, err)
 
-	err = client.Login(headscale.GetEndpoint(), key2.GetKey())
+	err = client.Login(headscale.GetEndpoint(), key2.Key)
 	require.NoError(t, err,
 		"#3371: a fresh key must re-authenticate the tagged node after logout")
 
@@ -3518,10 +3518,10 @@ func TestTaggedNodeLogoutReloginSingleUseKeyOnline(t *testing.T) {
 		assert.Len(c, nodes, 1, "must not duplicate the node")
 
 		if len(nodes) == 1 {
-			assert.Equal(c, initialNodeID, nodes[0].GetId(), "node ID must be unchanged")
+			assert.Equal(c, initialNodeID, nodes[0].Id, "node ID must be unchanged")
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
-			assert.Nil(c, nodes[0].GetExpiry(), "#3371: tagged node must have no expiry after relogin")
-			assert.True(c, nodes[0].GetOnline(), "#3371: tagged node must be online after relogin, not stuck expired")
+			assert.Nil(c, nodes[0].Expiry, "#3371: tagged node must have no expiry after relogin")
+			assert.True(c, nodes[0].Online, "#3371: tagged node must be online after relogin, not stuck expired")
 		}
 	}, integrationutil.ScaledTimeout(60*time.Second), integrationutil.SlowPoll, "tagged node must come back online after relogin")
 
@@ -3561,7 +3561,7 @@ func TestTaggedNodeLogoutReloginReusableKeyOnline(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// A single REUSABLE tag:valid-owned key used for both login and relogin.
 	key, err := scenario.CreatePreAuthKeyWithTags(userID, true, false, []string{"tag:valid-owned"})
@@ -3573,10 +3573,10 @@ func TestTaggedNodeLogoutReloginReusableKeyOnline(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = client.Login(headscale.GetEndpoint(), key.GetKey())
+	err = client.Login(headscale.GetEndpoint(), key.Key)
 	require.NoError(t, err)
 
-	var initialNodeID uint64
+	var initialNodeID string
 
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		nodes, err := headscale.ListNodes()
@@ -3584,8 +3584,8 @@ func TestTaggedNodeLogoutReloginReusableKeyOnline(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			initialNodeID = nodes[0].GetId()
-			assert.Nil(c, nodes[0].GetExpiry(), "tagged node must have no expiry")
+			initialNodeID = nodes[0].Id
+			assert.Nil(c, nodes[0].Expiry, "tagged node must have no expiry")
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial registration")
 
@@ -3596,7 +3596,7 @@ func TestTaggedNodeLogoutReloginReusableKeyOnline(t *testing.T) {
 	require.NoError(t, err)
 
 	// Relogin with the SAME reusable key.
-	err = client.Login(headscale.GetEndpoint(), key.GetKey())
+	err = client.Login(headscale.GetEndpoint(), key.Key)
 	require.NoError(t, err)
 
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -3605,10 +3605,10 @@ func TestTaggedNodeLogoutReloginReusableKeyOnline(t *testing.T) {
 		assert.Len(c, nodes, 1, "must not duplicate the node")
 
 		if len(nodes) == 1 {
-			assert.Equal(c, initialNodeID, nodes[0].GetId(), "node ID must be unchanged")
+			assert.Equal(c, initialNodeID, nodes[0].Id, "node ID must be unchanged")
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
-			assert.Nil(c, nodes[0].GetExpiry(), "#3371: tagged node must have no expiry after reusable-key relogin")
-			assert.True(c, nodes[0].GetOnline(), "#3371: tagged node must be online after reusable-key relogin")
+			assert.Nil(c, nodes[0].Expiry, "#3371: tagged node must have no expiry after reusable-key relogin")
+			assert.True(c, nodes[0].Online, "#3371: tagged node must be online after reusable-key relogin")
 		}
 	}, integrationutil.ScaledTimeout(60*time.Second), integrationutil.SlowPoll, "tagged node must come back online after reusable-key relogin")
 
@@ -3704,7 +3704,7 @@ func TestTagsOIDCReauthAddOwnedTag(t *testing.T) {
 	_, err = doLoginURL(client.Hostname(), u)
 	require.NoError(t, err)
 
-	var initialNodeID uint64
+	var initialNodeID string
 
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		nodes, err := headscale.ListNodes()
@@ -3712,7 +3712,7 @@ func TestTagsOIDCReauthAddOwnedTag(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			initialNodeID = nodes[0].GetId()
+			initialNodeID = nodes[0].Id
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial tag-owned registration")
@@ -3745,7 +3745,7 @@ func TestTagsOIDCReauthAddOwnedTag(t *testing.T) {
 		assert.Len(c, nodes, 1, "must not duplicate the node")
 
 		if len(nodes) == 1 {
-			assert.Equal(c, initialNodeID, nodes[0].GetId(), "node ID must be unchanged")
+			assert.Equal(c, initialNodeID, nodes[0].Id, "node ID must be unchanged")
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned", "tag:second"})
 		}
 	}, integrationutil.ScaledTimeout(30*time.Second), integrationutil.SlowPoll, "#3374: added owned tag must be accepted on OIDC reauth")
@@ -3788,7 +3788,7 @@ func TestTagsReauthEmptyTagsReturnsToUserSurvives(t *testing.T) {
 	userMap, err := headscale.MapUsers()
 	require.NoError(t, err)
 
-	userID := userMap[tagTestUser].GetId()
+	userID := mustParseID(userMap[tagTestUser].Id)
 
 	// A tagged + EPHEMERAL key: the node is tag-owned and ephemeral.
 	key, err := scenario.CreatePreAuthKeyWithTags(userID, false, true, []string{"tag:valid-owned"})
@@ -3800,13 +3800,13 @@ func TestTagsReauthEmptyTagsReturnsToUserSurvives(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = client.Login(headscale.GetEndpoint(), key.GetKey())
+	err = client.Login(headscale.GetEndpoint(), key.Key)
 	require.NoError(t, err)
 
 	err = client.WaitForRunning(integrationutil.PeerSyncTimeout())
 	require.NoError(t, err)
 
-	var initialNodeID uint64
+	var initialNodeID string
 
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		nodes, err := headscale.ListNodes()
@@ -3814,7 +3814,7 @@ func TestTagsReauthEmptyTagsReturnsToUserSurvives(t *testing.T) {
 		assert.Len(c, nodes, 1)
 
 		if len(nodes) == 1 {
-			initialNodeID = nodes[0].GetId()
+			initialNodeID = nodes[0].Id
 			assertNodeHasTagsWithCollect(c, nodes[0], []string{"tag:valid-owned"})
 		}
 	}, integrationutil.StatusReadyTimeout, integrationutil.SlowPoll, "waiting for initial tag-owned ephemeral registration")
@@ -3851,11 +3851,11 @@ func TestTagsReauthEmptyTagsReturnsToUserSurvives(t *testing.T) {
 		assert.Len(c, nodes, 1, "#3374: untagged node must survive, not be GC'd as ephemeral")
 
 		if len(nodes) == 1 {
-			assert.Equal(c, initialNodeID, nodes[0].GetId(), "node ID must be unchanged")
-			assert.Empty(c, nodes[0].GetTags(), "#3374: node must have no tags after untag")
+			assert.Equal(c, initialNodeID, nodes[0].Id, "node ID must be unchanged")
+			assert.Empty(c, nodes[0].Tags, "#3374: node must have no tags after untag")
 			// A user-owned node reports its real user; a tagged node would
 			// report the special "tagged-devices" user instead.
-			assert.Equal(c, tagTestUser, nodes[0].GetUser().GetName(), "#3374: untagged node must return to the authenticating user")
+			assert.Equal(c, tagTestUser, nodes[0].User.Name, "#3374: untagged node must return to the authenticating user")
 		}
 	}, integrationutil.ScaledTimeout(30*time.Second), integrationutil.SlowPoll, "#3374: empty-tags reauth returns node to user and it survives")
 
