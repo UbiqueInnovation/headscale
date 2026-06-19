@@ -2101,7 +2101,7 @@ func (s *State) createAndSaveNewNode(params newNodeParams) (types.NodeView, erro
 		if params.PreAuthKey.IsTagged() {
 			// Tagged nodes are owned by their tags, not a user.
 			// UserID is intentionally left nil.
-			nodeToRegister.Tags = params.PreAuthKey.Proto().GetAclTags()
+			nodeToRegister.Tags = params.PreAuthKey.Tags
 
 			// Tagged nodes have key expiry disabled.
 			nodeToRegister.Expiry = nil
