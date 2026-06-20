@@ -181,7 +181,7 @@ func registerDevices(api huma.API, b Backend) {
 			return nil, mapError("deleting device", err)
 		}
 
-		b.Change(nodeChange)
+		b.Change(nodeChange...)
 
 		return &emptyOutput{}, nil
 	})
