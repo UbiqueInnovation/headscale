@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/juanfont/headscale/gen/go/headscale/v1"
 	"github.com/juanfont/headscale/hscontrol/mapper"
 	"github.com/juanfont/headscale/hscontrol/state"
 	"github.com/juanfont/headscale/hscontrol/types"
@@ -3213,8 +3212,9 @@ func TestRegistrationFollowupReleasesRejectedSession(t *testing.T) {
 	_, present := app.state.GetAuthCacheEntry(authID)
 	require.True(t, present, "a canceled poll must leave the pending session available")
 
-	_, err = newHeadscaleV1APIServer(app).AuthReject(t.Context(), &v1.AuthRejectRequest{AuthId: authID.String()})
-	require.NoError(t, err)
+	rejectBody := fmt.Appendf(nil, `{"authId":%q}`, authID.String())
+	rejectRes := callHandler(newHumaTestHandler(app), http.MethodPost, "/api/v1/auth/reject", rejectBody)
+	require.Equal(t, http.StatusOK, rejectRes.status, "rejecting the pending auth session: %s", rejectRes.body)
 
 	_, present = app.state.GetAuthCacheEntry(authID)
 	require.True(t, present, "the verdict must remain available until follow-up consumes it")

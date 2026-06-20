@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	grpcRuntime "github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/juanfont/headscale/hscontrol/types"
 	"github.com/oauth2-proxy/mockoidc"
@@ -350,7 +349,7 @@ func newOIDCBrowserWithPrefix(t *testing.T, prefix string) *oidcBrowser {
 	t.Cleanup(provider.authCache.Close)
 
 	app.authProvider = provider
-	router = app.createRouter(grpcRuntime.NewServeMux())
+	router = app.HTTPHandler()
 
 	jar, err := cookiejar.New(nil)
 	require.NoError(t, err)
