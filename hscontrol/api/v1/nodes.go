@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/juanfont/headscale/hscontrol/state"
 	"github.com/juanfont/headscale/hscontrol/types"
 	"github.com/juanfont/headscale/hscontrol/util"
 	"tailscale.com/net/tsaddr"
@@ -558,7 +559,19 @@ func registerNodeAdminOps(api huma.API, b Backend) {
 		}
 
 		authRegReq := types.NewRegisterAuthRequest(regData)
-		b.State.SetAuthCacheEntry(registrationID, authRegReq)
+		if err := b.State.SetAuthCacheEntry(registrationID, authRegReq); err != nil {
+			switch {
+			case errors.Is(err, state.ErrAuthCacheFull),
+				errors.Is(err, state.ErrAuthCacheClosed):
+				return nil, huma.Error503ServiceUnavailable("debug creating node", err)
+			case errors.Is(err, state.ErrAuthCacheEntryExists):
+				return nil, huma.Error409Conflict("debug creating node", err)
+			case errors.Is(err, types.ErrRegistrationPayloadTooLarge):
+				return nil, huma.Error400BadRequest("debug creating node", err)
+			default:
+				return nil, huma.Error500InternalServerError("debug creating node", err)
+			}
+		}
 
 		// Synthetic echo; the real node is created later via the auth path
 		// from the cached registration data.
